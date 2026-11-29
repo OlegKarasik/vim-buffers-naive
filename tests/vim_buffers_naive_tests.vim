@@ -146,7 +146,7 @@ function! s:test_get_file_buffers_collects_files_and_marks_active() abort
     execute 'edit ' . fnameescape(l:file_one)
     execute 'badd ' . fnameescape(l:file_two)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers([], win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
     let l:item_one = s:find_buffer_item_by_path(l:buffers, l:file_one)
     let l:item_two = s:find_buffer_item_by_path(l:buffers, l:file_two)
 
@@ -179,7 +179,7 @@ function! s:test_get_file_buffers_reverses_without_previous_and_keeps_active_fir
     execute 'badd ' . fnameescape(l:file_three)
     execute 'buffer ' . bufnr(l:file_two)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers([], win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
     let l:expected = [
           \ s:normalize_path(l:file_two),
           \ s:normalize_path(l:file_three),
@@ -218,14 +218,14 @@ function! s:test_get_file_buffers_merges_previous_and_prepends_new_reversed() ab
     execute 'badd ' . fnameescape(l:file_gamma)
     execute 'buffer ' . bufnr(l:file_beta)
 
-    let l:previous_buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers([], win_getid()))
+    let l:previous_state = vim_buffers_naive#buffers#GetFileBuffers({}, win_getid())
 
     execute 'silent! bwipeout! ' . bufnr(l:file_gamma)
     execute 'badd ' . fnameescape(l:file_delta)
     execute 'badd ' . fnameescape(l:file_epsilon)
     execute 'buffer ' . bufnr(l:file_alpha)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers(l:previous_buffers, win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers(l:previous_state, win_getid()))
     let l:expected = [
           \ s:normalize_path(l:file_alpha),
           \ s:normalize_path(l:file_epsilon),
@@ -255,7 +255,7 @@ function! s:test_get_file_buffers_rewrites_project_root_prefix() abort
     call writefile(['main'], l:file_path)
     execute 'edit ' . fnameescape(l:file_path)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers([], win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
     let l:item = s:find_buffer_item_by_path(l:buffers, l:file_path)
 
     call assert_false(empty(l:item), 'Expected GetFileBuffers to include the project test file.')
@@ -281,7 +281,7 @@ function! s:test_get_file_buffers_rewrites_worktree_root_prefix_as_project() abo
     call writefile(['main'], l:file_path)
     execute 'edit ' . fnameescape(l:file_path)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers([], win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
     let l:item = s:find_buffer_item_by_path(l:buffers, l:file_path)
 
     call assert_false(empty(l:item), 'Expected GetFileBuffers to include the worktree test file.')
@@ -308,7 +308,7 @@ function! s:test_get_file_buffers_prefers_cwd_prefix_inside_project() abort
     execute 'cd ' . fnameescape(l:cwd_root)
     execute 'edit ' . fnameescape(l:file_path)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers([], win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
     let l:item = s:find_buffer_item_by_path(l:buffers, l:file_path)
 
     call assert_false(empty(l:item), 'Expected GetFileBuffers to include the nested project file.')
@@ -621,7 +621,7 @@ function! s:test_get_file_buffers_sets_display_path_per_tab() abort
     call writefile(['main'], l:file_path)
     execute 'edit ' . fnameescape(l:file_path)
 
-    let l:result = vim_buffers_naive#buffers#GetFileBuffers([], win_getid())
+    let l:result = vim_buffers_naive#buffers#GetFileBuffers({}, win_getid())
     let l:all = filter(copy(l:result.ALL), {_, v -> s:normalize_path(v.item.file_path) ==# s:normalize_path(l:file_path)})
     let l:project = filter(copy(get(l:result, 'PROJECT', [])), {_, v -> s:normalize_path(v.item.file_path) ==# s:normalize_path(l:file_path)})
 

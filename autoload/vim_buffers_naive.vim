@@ -25,7 +25,7 @@ let s:constant_key_tabs = {
       \ 'T': -1,
       \ }
 
-let s:previous_buffers = []
+let s:previous_buffers = {}
 
 function! s:ResetState() abort
   let s:popup_id = -1
@@ -46,7 +46,7 @@ function! s:BuildLines() abort
   let s:all_buffers = vim_buffers_naive#buffers#GetFileBuffers(s:previous_buffers, s:source_winid)
   let s:all_lines = {}
 
-  let s:previous_buffers = map(copy(s:all_buffers.ALL), {_, v -> v.item})
+  let s:previous_buffers = s:all_buffers
 
   for l:tab in s:constant_tabs
     let l:entries = get(s:all_buffers, l:tab, [])

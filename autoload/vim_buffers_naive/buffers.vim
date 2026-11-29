@@ -136,7 +136,7 @@ function! s:EnrichFileBufferWithModifiedFlag(item) abort
   return a:item
 endfunction
 
-function! vim_buffers_naive#buffers#GetFileBuffers(previous_buffers, source_winid) abort
+function! vim_buffers_naive#buffers#GetFileBuffers(previous_state, source_winid) abort
   let l:buffers = s:FindFileBuffers()
 
   let l:active = v:null
@@ -144,9 +144,10 @@ function! vim_buffers_naive#buffers#GetFileBuffers(previous_buffers, source_wini
   let l:output = []
 
   let l:mapping = {}
+  let l:previous_buffers = get(a:previous_state, 'ALL', [])
   let l:previous_mapping = {}
-  for i in range(0, len(a:previous_buffers) - 1)
-    let l:previous_mapping[a:previous_buffers[i].file_path] = a:previous_buffers[i]
+  for i in range(0, len(l:previous_buffers) - 1)
+    let l:previous_mapping[l:previous_buffers[i].item.file_path] = l:previous_buffers[i]
   endfor
   for i in range(0, len(l:buffers) - 1)
     let l:buffers[i] = s:EnrichFileBufferWithActiveFlag(l:buffers[i], a:source_winid)
@@ -158,10 +159,10 @@ function! vim_buffers_naive#buffers#GetFileBuffers(previous_buffers, source_wini
     let l:mapping[l:buffers[i].file_path] = l:buffers[i]
   endfor
 
-  for i in range(0, len(a:previous_buffers) - 1)
-    let l:val = get(l:mapping, a:previous_buffers[i].file_path, v:null)
+  for i in range(0, len(l:previous_buffers) - 1)
+    let l:val = get(l:mapping, l:previous_buffers[i].item.file_path, v:null)
     if l:val isnot v:null
-      if l:active is v:null || a:previous_buffers[i].file_path !=# l:active.file_path
+      if l:active is v:null || l:previous_buffers[i].item.file_path !=# l:active.file_path
         call add(l:output, l:val)
       endif
     endif
