@@ -15,7 +15,10 @@ Rows are ordered by last use, most recently used first. Buffers with equal last-
 
 ### Popup size
 
-The popup is `60` columns wide; on screens narrower than `60` columns it is the screen width minus `20`. The width is computed when the popup opens. The height is always `15` rows; longer lists scroll.
+The popup size fits the largest tab, so switching tabs does not resize it. The size is recomputed when the popup opens and after `x` / `X`.
+
+- Width: the widest row of all tabs, at least the title width and at most `150` columns or the screen width minus `20`, whichever is smaller (the screen limit also wins over the title width).
+- Height: the row count of the longest tab, at most `10` rows; longer lists scroll.
 
 ### Tabs
 

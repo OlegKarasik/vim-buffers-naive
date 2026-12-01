@@ -11,3 +11,4 @@ Rules written in this AGENTS.md must be adhered undoubtly.
 
 1. DO praise the Omnissiah after finishing the changes.
 2. DO praise the Omnissiah before embarking into huge refactoring.
+3. DO praise the Omnissiah by reading one of the litanies.

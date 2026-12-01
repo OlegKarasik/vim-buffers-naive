@@ -9,9 +9,10 @@ let s:constant_titles = [
       \ ]
 let s:constant_all_tab_idx = index(s:constant_tabs, 'ALL')
 let s:constant_empty_text = 'No buffers'
-let s:constant_popup_width = 60
+let s:constant_title_width = max(map(copy(s:constant_titles), 'strdisplaywidth(v:val)'))
+let s:constant_popup_max_width = 150
+let s:constant_popup_max_height = 10
 let s:constant_popup_width_margin = 20
-let s:constant_popup_height = 15
 
 let s:constant_key_cursor = {
       \ 'j': 1,
@@ -33,44 +34,53 @@ function! s:ResetState() abort
   let s:all_lines = {}
   let s:selected_idx = 0
   let s:top_idx = 0
-  " Use the default width unless the screen is narrower than it.
-  let s:popup_width = &columns >= s:constant_popup_width
-        \ ? s:constant_popup_width
-        \ : max([1, &columns - s:constant_popup_width_margin])
+  let s:popup_width = 1
+  let s:popup_height = 1
 endfunction
 
-" Reloads buffers and builds rows of every tab padded to the popup width.
+" Reloads buffers, sizes the popup to fit the largest tab and builds rows of
+" every tab padded to the popup width.
 function! s:BuildLines() abort
   let s:all_buffers = vim_buffers_naive#buffers#GetFileBuffers()
   let s:all_lines = {}
 
   for l:tab in s:constant_tabs
     let l:entries = get(s:all_buffers, l:tab, [])
-    let l:lines = empty(l:entries) ? [s:constant_empty_text] : []
-
-    for l:entry in l:entries
-      let l:item = l:entry.item
-      let l:line = printf('%s %s%s %s', l:entry.idx,
-            \ l:item.is_modified ? '+' : ' ',
-            \ l:item.is_active ? '*' : ' ',
-            \ l:entry.path)
-
-      " Truncate by display width: wide characters take two columns each.
-      if strdisplaywidth(l:line) > s:popup_width
-        let l:keep = s:popup_width - 3
-        let l:line = strcharpart(l:line, 0, l:keep)
-        while strdisplaywidth(l:line) > l:keep
-          let l:line = strcharpart(l:line, 0, strchars(l:line) - 1)
-        endwhile
-        let l:line .= '...'
-      endif
-
-      call add(l:lines, l:line)
-    endfor
-
-    let s:all_lines[l:tab] = map(l:lines,
-          \ {_, v -> v . repeat(' ', max([0, s:popup_width - strdisplaywidth(v)]))})
+    let s:all_lines[l:tab] = empty(l:entries) ? [s:constant_empty_text] : map(copy(l:entries),
+          \ {_, e -> printf('%s %s%s %s', e.idx,
+          \     e.item.is_modified ? '+' : ' ',
+          \     e.item.is_active ? '*' : ' ',
+          \     e.path)})
   endfor
+
+  let l:max_width = max([1, min([s:constant_popup_max_width, &columns - s:constant_popup_width_margin])])
+  let l:min_width = min([s:constant_title_width, l:max_width])
+  let l:content_width = 0
+  let l:content_height = 0
+  for l:lines in values(s:all_lines)
+    let l:content_width = max([l:content_width] + map(copy(l:lines), 'strdisplaywidth(v:val)'))
+    let l:content_height = max([l:content_height, len(l:lines)])
+  endfor
+  let s:popup_width = max([l:min_width, min([l:max_width, l:content_width])])
+  let s:popup_height = min([s:constant_popup_max_height, l:content_height])
+
+  for l:lines in values(s:all_lines)
+    call map(l:lines, {_, v -> s:FitLine(v)})
+  endfor
+endfunction
+
+" Truncates (by display width) or pads the line to the popup width.
+function! s:FitLine(line) abort
+  let l:line = a:line
+  if strdisplaywidth(l:line) > s:popup_width
+    let l:keep = max([0, s:popup_width - 3])
+    let l:line = strcharpart(l:line, 0, l:keep)
+    while strdisplaywidth(l:line) > l:keep
+      let l:line = strcharpart(l:line, 0, strchars(l:line) - 1)
+    endwhile
+    let l:line .= '...'
+  endif
+  return l:line . repeat(' ', max([0, s:popup_width - strdisplaywidth(l:line)]))
 endfunction
 
 function! s:GetActiveBuffers() abort
@@ -86,8 +96,8 @@ function! s:GetActivePopupOptions() abort
         \ 'title': s:constant_titles[s:tab_idx],
         \ 'minwidth': s:popup_width,
         \ 'maxwidth': s:popup_width,
-        \ 'minheight': s:constant_popup_height,
-        \ 'maxheight': s:constant_popup_height,
+        \ 'minheight': s:popup_height,
+        \ 'maxheight': s:popup_height,
         \ }
 endfunction
 
@@ -208,10 +218,10 @@ function! s:RenderPopup() abort
 
   " Scroll so the selected row is visible.
   let l:top = min([s:top_idx, s:selected_idx])
-  let l:top = max([l:top, s:selected_idx - s:constant_popup_height + 1])
+  let l:top = max([l:top, s:selected_idx - s:popup_height + 1])
   let s:top_idx = max([0, l:top])
 
-  let l:lines = s:GetActiveLines()[s:top_idx : s:top_idx + s:constant_popup_height - 1]
+  let l:lines = s:GetActiveLines()[s:top_idx : s:top_idx + s:popup_height - 1]
   let l:cursorline = empty(s:GetActiveBuffers()) ? 1 : s:selected_idx - s:top_idx + 1
 
   call popup_settext(s:popup_id, l:lines)

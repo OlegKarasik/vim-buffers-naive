@@ -425,7 +425,7 @@ function! s:test_buffers_list_aligns_rows_with_multi_digit_indexes() abort
     let l:popup_id = s:open_buffers_list_popup()
 
     let l:lines = s:get_popup_lines(l:popup_id)
-    call assert_equal(12, len(l:lines), 'Expected every buffer to be visible.')
+    call assert_equal(10, len(l:lines), 'Expected at most 10 visible rows.')
     for l:line in l:lines
       call assert_match('^\d\d [ +][ *] tests/', l:line, 'Expected zero-padded index, flags column and path.')
     endfor
@@ -448,14 +448,14 @@ function! s:test_buffers_list_navigation_wraps_and_scrolls() abort
     let l:PopupFilter = s:autoload_script_local_function('OnPopupKeyPress')
 
     let l:lines = s:get_popup_lines(l:popup_id)
-    call assert_equal(15, len(l:lines), 'Expected at most 15 visible rows.')
+    call assert_equal(10, len(l:lines), 'Expected at most 10 visible rows.')
     call assert_match('^01  \* .*file18\.txt$', l:lines[0])
     call assert_equal(1, line('.', l:popup_id))
 
     call call(l:PopupFilter, [l:popup_id, 'k'])
     let l:lines = s:get_popup_lines(l:popup_id)
     call assert_match('^18   .*file01\.txt$', l:lines[-1], 'Expected k on first row to wrap to last row.')
-    call assert_equal(15, line('.', l:popup_id))
+    call assert_equal(10, line('.', l:popup_id))
 
     call call(l:PopupFilter, [l:popup_id, "\<Down>"])
     let l:lines = s:get_popup_lines(l:popup_id)
@@ -598,24 +598,59 @@ function! s:test_get_file_buffers_sets_display_path_per_tab() abort
   endtry
 endfunction
 
-function! s:test_buffers_list_popup_size_depends_on_screen_width() abort
+function! s:assert_popup_size(width, height, message) abort
+  let l:popup_id = s:open_buffers_list_popup()
+  let l:options = popup_getoptions(l:popup_id)
+  call assert_equal([a:width, a:width, a:height, a:height],
+        \ [l:options.minwidth, l:options.maxwidth, l:options.minheight, l:options.maxheight],
+        \ a:message)
+  return l:popup_id
+endfunction
+
+function! s:test_buffers_list_popup_size_fits_content() abort
+  let l:fixture_dir = s:create_fixture_directory('popup-size')
+  let l:short_file = l:fixture_dir . '/a.txt'
+  let l:long_file = l:fixture_dir . '/' . repeat('l', 160) . '.txt'
+  let l:title_width = strdisplaywidth('Buffers List: PWD PROJECT HOME [ALL]')
   let l:original_columns = &columns
 
   try
     call s:reset_ui_state()
-    for [l:columns, l:width] in [[200, 60], [60, 60], [50, 30]]
-      let &columns = l:columns
-      let l:popup_id = s:open_buffers_list_popup()
-      let l:options = popup_getoptions(l:popup_id)
-      call assert_equal(l:width, l:options.minwidth, 'Expected popup width for ' . l:columns . ' columns.')
-      call assert_equal(l:width, l:options.maxwidth, 'Expected fixed popup width for ' . l:columns . ' columns.')
-      call assert_equal(15, l:options.minheight, 'Expected fixed popup height.')
-      call assert_equal(15, l:options.maxheight, 'Expected fixed popup height.')
-      call popup_close(l:popup_id)
-    endfor
+    let &columns = 200
+    call popup_close(s:assert_popup_size(l:title_width, 1, 'Expected title width and one row when empty.'))
+    let &columns = 50
+    call popup_close(s:assert_popup_size(30, 1, 'Expected screen cap to win over title width.'))
+
+    let &columns = 200
+    call writefile(['a'], l:short_file)
+    execute 'edit ' . fnameescape(l:short_file)
+    execute 'badd ' . fnameescape(l:fixture_dir . '/b.txt')
+    call writefile(['b'], l:fixture_dir . '/b.txt')
+    " The ALL tab row (full path) is the widest of all tabs.
+    let l:width = strdisplaywidth('1  * ' . s:normalize_path(l:short_file))
+    let l:popup_id = s:assert_popup_size(l:width, 2, 'Expected size to fit the widest and longest tab.')
+    let l:PopupFilter = s:autoload_script_local_function('OnPopupKeyPress')
+    call call(l:PopupFilter, [l:popup_id, 't'])
+    let l:options = popup_getoptions(l:popup_id)
+    call assert_equal([l:width, 2], [l:options.minwidth, l:options.minheight], 'Expected tab switch to keep the size.')
+    call call(l:PopupFilter, [l:popup_id, 'j'])
+    call call(l:PopupFilter, [l:popup_id, 'x'])
+    call assert_equal(1, popup_getoptions(l:popup_id).minheight, 'Expected x to recompute the height.')
+    call popup_close(l:popup_id)
+
+    call writefile(['l'], l:long_file)
+    execute 'edit ' . fnameescape(l:long_file)
+    let l:popup_id = s:assert_popup_size(150, 2, 'Expected maximum width of 150.')
+    call call(l:PopupFilter, [l:popup_id, 'T'])
+    call assert_match('\.\.\.$', s:get_popup_lines(l:popup_id)[0], 'Expected long row to be truncated.')
+    call popup_close(l:popup_id)
+    let &columns = 100
+    call popup_close(s:assert_popup_size(80, 2, 'Expected width capped by screen width minus 20.'))
   finally
     let &columns = l:original_columns
     call s:close_all_popups()
+    call s:wipe_file_buffers()
+    call s:cleanup_directory(l:fixture_dir)
   endtry
 endfunction
 
@@ -638,6 +673,6 @@ function! VimBuffersNaiveTestRunAll() abort
   call s:test_buffers_list_esc_closes_popup_and_enter_opens_scrolled_selection()
   call s:test_buffers_list_tabs_filter_by_category()
   call s:test_get_file_buffers_sets_display_path_per_tab()
-  call s:test_buffers_list_popup_size_depends_on_screen_width()
+  call s:test_buffers_list_popup_size_fits_content()
   call s:cleanup_directory(s:repo_root . '/tests/tmp')
 endfunction
