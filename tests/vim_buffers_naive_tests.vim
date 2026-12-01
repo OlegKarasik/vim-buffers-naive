@@ -146,7 +146,7 @@ function! s:test_get_file_buffers_collects_files_and_marks_active() abort
     execute 'edit ' . fnameescape(l:file_one)
     execute 'badd ' . fnameescape(l:file_two)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers())
     let l:item_one = s:find_buffer_item_by_path(l:buffers, l:file_one)
     let l:item_two = s:find_buffer_item_by_path(l:buffers, l:file_two)
 
@@ -156,87 +156,48 @@ function! s:test_get_file_buffers_collects_files_and_marks_active() abort
     call assert_equal(v:false, l:item_two.is_active, 'Expected non-current buffer to be marked inactive.')
     call assert_equal('alpha.txt', l:item_one.file_name, 'Expected file_name to match first file basename.')
     call assert_equal('beta.txt', l:item_two.file_name, 'Expected file_name to match second file basename.')
+
+    execute 'sbuffer ' . bufnr(l:file_two)
+    wincmd p
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers())
+    let l:item_two = s:find_buffer_item_by_path(l:buffers, l:file_two)
+    call assert_equal(v:true, l:item_two.is_active, 'Expected buffer shown in another window to be marked active.')
   finally
+    only
     call s:reset_ui_state()
     call s:cleanup_directory(l:fixture_dir)
   endtry
 endfunction
 
-function! s:test_get_file_buffers_reverses_without_previous_and_keeps_active_first() abort
-  let l:fixture_dir = s:create_fixture_directory('get-file-buffers-reverse')
-  let l:file_one = l:fixture_dir . '/alpha.txt'
-  let l:file_two = l:fixture_dir . '/beta.txt'
-  let l:file_three = l:fixture_dir . '/gamma.txt'
-
-  try
-    call s:reset_ui_state()
-    call writefile(['alpha'], l:file_one)
-    call writefile(['beta'], l:file_two)
-    call writefile(['gamma'], l:file_three)
-
-    execute 'edit ' . fnameescape(l:file_one)
-    execute 'badd ' . fnameescape(l:file_two)
-    execute 'badd ' . fnameescape(l:file_three)
-    execute 'buffer ' . bufnr(l:file_two)
-
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
-    let l:expected = [
-          \ s:normalize_path(l:file_two),
-          \ s:normalize_path(l:file_three),
-          \ s:normalize_path(l:file_one),
-          \ ]
-
-    call assert_equal(
-          \ l:expected,
-          \ s:get_buffer_paths(l:buffers),
-          \ 'Expected reverse order with active buffer pinned to the first item.')
-    call assert_equal(v:true, l:buffers[0].is_active, 'Expected first item to be the active buffer.')
-  finally
-    call s:reset_ui_state()
-    call s:cleanup_directory(l:fixture_dir)
-  endtry
-endfunction
-
-function! s:test_get_file_buffers_merges_previous_and_prepends_new_reversed() abort
-  let l:fixture_dir = s:create_fixture_directory('get-file-buffers-merge')
+function! s:test_get_file_buffers_orders_by_last_used() abort
+  let l:fixture_dir = s:create_fixture_directory('get-file-buffers-order')
   let l:file_alpha = l:fixture_dir . '/alpha.txt'
   let l:file_beta = l:fixture_dir . '/beta.txt'
   let l:file_gamma = l:fixture_dir . '/gamma.txt'
-  let l:file_delta = l:fixture_dir . '/delta.txt'
-  let l:file_epsilon = l:fixture_dir . '/epsilon.txt'
 
   try
     call s:reset_ui_state()
     call writefile(['alpha'], l:file_alpha)
     call writefile(['beta'], l:file_beta)
     call writefile(['gamma'], l:file_gamma)
-    call writefile(['delta'], l:file_delta)
-    call writefile(['epsilon'], l:file_epsilon)
 
     execute 'edit ' . fnameescape(l:file_alpha)
-    execute 'badd ' . fnameescape(l:file_beta)
+    execute 'edit ' . fnameescape(l:file_beta)
     execute 'badd ' . fnameescape(l:file_gamma)
-    execute 'buffer ' . bufnr(l:file_beta)
-
-    let l:previous_state = vim_buffers_naive#buffers#GetFileBuffers({}, win_getid())
-
-    execute 'silent! bwipeout! ' . bufnr(l:file_gamma)
-    execute 'badd ' . fnameescape(l:file_delta)
-    execute 'badd ' . fnameescape(l:file_epsilon)
-    execute 'buffer ' . bufnr(l:file_alpha)
-
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers(l:previous_state, win_getid()))
-    let l:expected = [
-          \ s:normalize_path(l:file_alpha),
-          \ s:normalize_path(l:file_epsilon),
-          \ s:normalize_path(l:file_delta),
-          \ s:normalize_path(l:file_beta),
-          \ ]
 
     call assert_equal(
-          \ l:expected,
-          \ s:get_buffer_paths(l:buffers),
-          \ 'Expected active buffer first, then new buffers reversed, then prior buffers that still exist.')
+          \ map([l:file_beta, l:file_alpha, l:file_gamma], {_, v -> s:normalize_path(v)}),
+          \ s:get_buffer_paths(s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers())),
+          \ 'Expected newer buffer first on equal last use, never used buffer last.')
+
+    " lastused has 1-second resolution.
+    sleep 1100m
+    execute 'buffer ' . bufnr(l:file_alpha)
+
+    call assert_equal(
+          \ map([l:file_alpha, l:file_beta, l:file_gamma], {_, v -> s:normalize_path(v)}),
+          \ s:get_buffer_paths(s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers())),
+          \ 'Expected most recently used buffer first.')
   finally
     call s:reset_ui_state()
     call s:cleanup_directory(l:fixture_dir)
@@ -255,12 +216,11 @@ function! s:test_get_file_buffers_rewrites_project_root_prefix() abort
     call writefile(['main'], l:file_path)
     execute 'edit ' . fnameescape(l:file_path)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers())
     let l:item = s:find_buffer_item_by_path(l:buffers, l:file_path)
 
     call assert_false(empty(l:item), 'Expected GetFileBuffers to include the project test file.')
-    call assert_equal('PROJECT', l:item.relative_pcat, 'Expected project root category.')
-    call assert_equal('src/main.txt', l:item.relative_path, 'Expected relative_path relative to the project root.')
+    call assert_equal('src/main.txt', get(l:item.relative_paths, 'PROJECT', ''), 'Expected path relative to the project root.')
   finally
     call s:reset_ui_state()
     call s:cleanup_directory(l:fixture_dir)
@@ -281,19 +241,18 @@ function! s:test_get_file_buffers_rewrites_worktree_root_prefix_as_project() abo
     call writefile(['main'], l:file_path)
     execute 'edit ' . fnameescape(l:file_path)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers())
     let l:item = s:find_buffer_item_by_path(l:buffers, l:file_path)
 
     call assert_false(empty(l:item), 'Expected GetFileBuffers to include the worktree test file.')
-    call assert_equal('PROJECT', l:item.relative_pcat, 'Expected worktree root to be a project category.')
-    call assert_equal('src/main.txt', l:item.relative_path, 'Expected relative_path relative to the worktree root.')
+    call assert_equal('src/main.txt', get(l:item.relative_paths, 'PROJECT', ''), 'Expected path relative to the worktree root.')
   finally
     call s:reset_ui_state()
     call s:cleanup_directory(l:fixture_dir)
   endtry
 endfunction
 
-function! s:test_get_file_buffers_prefers_cwd_prefix_inside_project() abort
+function! s:test_get_file_buffers_lists_file_under_every_matching_root() abort
   let l:fixture_dir = s:create_fixture_directory('cwd-label-inside-project')
   let l:project_root = l:fixture_dir . '/sample-project'
   let l:cwd_root = l:project_root . '/module'
@@ -308,12 +267,13 @@ function! s:test_get_file_buffers_prefers_cwd_prefix_inside_project() abort
     execute 'cd ' . fnameescape(l:cwd_root)
     execute 'edit ' . fnameescape(l:file_path)
 
-    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers({}, win_getid()))
+    let l:buffers = s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers())
     let l:item = s:find_buffer_item_by_path(l:buffers, l:file_path)
 
     call assert_false(empty(l:item), 'Expected GetFileBuffers to include the nested project file.')
-    call assert_equal('PWD', l:item.relative_pcat, 'Expected cwd category to win inside the project.')
-    call assert_equal('src/main.txt', l:item.relative_path, 'Expected relative_path relative to cwd.')
+    call assert_equal('src/main.txt', get(l:item.relative_paths, 'PWD', ''), 'Expected path relative to cwd.')
+    call assert_equal('module/src/main.txt', get(l:item.relative_paths, 'PROJECT', ''), 'Expected path relative to the project root.')
+    call assert_equal(s:normalize_path(l:file_path), l:item.relative_paths.ALL, 'Expected full path on ALL.')
   finally
     execute 'cd ' . fnameescape(l:original_cwd)
     call s:reset_ui_state()
@@ -540,23 +500,23 @@ endfunction
 function! s:test_buffers_list_tabs_filter_by_category() abort
   let l:fixture_dir = s:create_fixture_directory('tabs')
   let l:home_dir = l:fixture_dir . '/home'
-  let l:cwd_dir = l:fixture_dir . '/cwd'
-  let l:project_dir = l:fixture_dir . '/project'
+  let l:project_dir = l:home_dir . '/project'
+  let l:cwd_dir = l:project_dir . '/module'
   let l:home_file = l:home_dir . '/h.txt'
+  let l:project_file = l:project_dir . '/p.txt'
   let l:cwd_file = l:cwd_dir . '/c.txt'
-  let l:project_file = l:project_dir . '/src/p.txt'
   let l:original_cwd = getcwd()
   let l:original_home = $HOME
 
   try
     call s:reset_ui_state()
-    call mkdir(l:home_dir, 'p')
-    call mkdir(l:cwd_dir, 'p')
+    " The fixture is its own project so the enclosing repository is not used.
+    call mkdir(l:fixture_dir . '/.git', 'p')
     call mkdir(l:project_dir . '/.git', 'p')
-    call mkdir(l:project_dir . '/src', 'p')
+    call mkdir(l:cwd_dir, 'p')
     call writefile(['h'], l:home_file)
-    call writefile(['c'], l:cwd_file)
     call writefile(['p'], l:project_file)
+    call writefile(['c'], l:cwd_file)
     let $HOME = l:home_dir
     execute 'cd ' . fnameescape(l:cwd_dir)
 
@@ -566,15 +526,17 @@ function! s:test_buffers_list_tabs_filter_by_category() abort
 
     let l:popup_id = s:open_buffers_list_popup()
     let l:PopupFilter = s:autoload_script_local_function('OnPopupKeyPress')
-    call assert_equal('Buffers List: [PWD] PROJECT HOME ALL', popup_getoptions(l:popup_id).title, 'Expected popup to open on the active file tab.')
-    call assert_equal(['1  * c.txt'], s:get_popup_lines(l:popup_id), 'Expected rows of the active file tab.')
+    call assert_equal('Buffers List: [PWD] PROJECT HOME ALL', popup_getoptions(l:popup_id).title, 'Expected popup to open on the first tab of the active file.')
+    call assert_equal(['1  * c.txt'], s:get_popup_lines(l:popup_id), 'Expected rows of the PWD tab.')
 
     let l:expected = [
-          \ ['t', 'Buffers List: PWD [PROJECT] HOME ALL', ['1    src/p.txt']],
-          \ ['t', 'Buffers List: PWD PROJECT [HOME] ALL', ['1    h.txt']],
-          \ ['t', 'Buffers List: PWD PROJECT HOME [ALL]', ['1  * $PWD/c.txt', '2    $PROJECT/src/p.txt', '3    $HOME/h.txt']],
-          \ ['T', 'Buffers List: PWD PROJECT [HOME] ALL', ['1    h.txt']],
-          \ ['T', 'Buffers List: PWD [PROJECT] HOME ALL', ['1    src/p.txt']],
+          \ ['t', 'Buffers List: PWD [PROJECT] HOME ALL', ['1  * module/c.txt', '2    p.txt', '3    home/h.txt']],
+          \ ['t', 'Buffers List: PWD PROJECT [HOME] ALL', ['1  * project/module/c.txt', '2    project/p.txt', '3    h.txt']],
+          \ ['t', 'Buffers List: PWD PROJECT HOME [ALL]', []],
+          \ ['t', 'Buffers List: [PWD] PROJECT HOME ALL', ['1  * c.txt']],
+          \ ['T', 'Buffers List: PWD PROJECT HOME [ALL]', []],
+          \ ['T', 'Buffers List: PWD PROJECT [HOME] ALL', ['1  * project/module/c.txt', '2    project/p.txt', '3    h.txt']],
+          \ ['T', 'Buffers List: PWD [PROJECT] HOME ALL', ['1  * module/c.txt', '2    p.txt', '3    home/h.txt']],
           \ ]
     for [l:key, l:title, l:lines] in l:expected
       call call(l:PopupFilter, [l:popup_id, l:key])
@@ -584,22 +546,23 @@ function! s:test_buffers_list_tabs_filter_by_category() abort
       endif
     endfor
 
+    call call(l:PopupFilter, [l:popup_id, 'j'])
     call call(l:PopupFilter, [l:popup_id, "\<CR>"])
     call assert_equal(s:normalize_path(l:project_file), s:normalize_path(expand('%:p')), 'Expected Enter to open the active tab selection.')
 
     let l:popup_id = s:open_buffers_list_popup()
-    call assert_equal('Buffers List: PWD [PROJECT] HOME ALL', popup_getoptions(l:popup_id).title, 'Expected popup to open on the active file tab.')
+    call assert_equal('Buffers List: PWD [PROJECT] HOME ALL', popup_getoptions(l:popup_id).title, 'Expected popup to open on the first tab of the active file.')
     call call(l:PopupFilter, [l:popup_id, 'T'])
-    call call(l:PopupFilter, [l:popup_id, 'X'])
-    call assert_equal(0, buflisted(bufnr(l:cwd_file)), 'Expected X to close PWD tab buffers.')
-    call assert_equal(1, buflisted(bufnr(l:home_file)), 'Expected X to keep buffers of other tabs.')
+    call assert_equal(['1    c.txt'], s:get_popup_lines(l:popup_id), 'Expected rows of the PWD tab.')
+    call call(l:PopupFilter, [l:popup_id, 'x'])
+    call assert_equal(0, buflisted(bufnr(l:cwd_file)), 'Expected x to close the PWD tab selection.')
     call assert_equal(['No buffers'], s:get_popup_lines(l:popup_id), 'Expected empty PWD tab.')
 
     call call(l:PopupFilter, [l:popup_id, 't'])
-    call call(l:PopupFilter, [l:popup_id, 't'])
-    call call(l:PopupFilter, [l:popup_id, 'x'])
-    call assert_equal(0, buflisted(bufnr(l:home_file)), 'Expected x to close the HOME tab selection.')
-    call assert_equal(1, buflisted(bufnr(l:project_file)), 'Expected x to keep the active buffer from other tab.')
+    call call(l:PopupFilter, [l:popup_id, 'X'])
+    call assert_equal(0, buflisted(bufnr(l:home_file)), 'Expected X to close other PROJECT tab buffers.')
+    call assert_equal(1, buflisted(bufnr(l:project_file)), 'Expected X to keep the active buffer.')
+    call assert_equal(['1  * p.txt'], s:get_popup_lines(l:popup_id), 'Expected only the active buffer to remain.')
   finally
     let $HOME = l:original_home
     execute 'cd ' . fnameescape(l:original_cwd)
@@ -621,13 +584,13 @@ function! s:test_get_file_buffers_sets_display_path_per_tab() abort
     call writefile(['main'], l:file_path)
     execute 'edit ' . fnameescape(l:file_path)
 
-    let l:result = vim_buffers_naive#buffers#GetFileBuffers({}, win_getid())
+    let l:result = vim_buffers_naive#buffers#GetFileBuffers()
     let l:all = filter(copy(l:result.ALL), {_, v -> s:normalize_path(v.item.file_path) ==# s:normalize_path(l:file_path)})
     let l:project = filter(copy(get(l:result, 'PROJECT', [])), {_, v -> s:normalize_path(v.item.file_path) ==# s:normalize_path(l:file_path)})
 
     call assert_equal(1, len(l:all), 'Expected the file on the ALL tab.')
     call assert_equal(1, len(l:project), 'Expected the file on the PROJECT tab.')
-    call assert_equal('$PROJECT/src/main.txt', l:all[0].path, 'Expected labeled path on the ALL tab.')
+    call assert_equal(s:normalize_path(l:file_path), l:all[0].path, 'Expected full path on the ALL tab.')
     call assert_equal('src/main.txt', l:project[0].path, 'Expected relative path on the PROJECT tab.')
   finally
     call s:reset_ui_state()
@@ -661,11 +624,10 @@ function! VimBuffersNaiveTestRunAll() abort
   call s:test_buffers_list_plug_mapping_is_defined()
   call s:test_buffers_list_plug_mapping_does_not_override_existing_lhs()
   call s:test_get_file_buffers_collects_files_and_marks_active()
-  call s:test_get_file_buffers_reverses_without_previous_and_keeps_active_first()
-  call s:test_get_file_buffers_merges_previous_and_prepends_new_reversed()
+  call s:test_get_file_buffers_orders_by_last_used()
   call s:test_get_file_buffers_rewrites_project_root_prefix()
   call s:test_get_file_buffers_rewrites_worktree_root_prefix_as_project()
-  call s:test_get_file_buffers_prefers_cwd_prefix_inside_project()
+  call s:test_get_file_buffers_lists_file_under_every_matching_root()
   call s:test_buffers_list_shows_empty_state_when_no_file_buffers()
   call s:test_buffers_list_x_closes_highlighted_buffer()
   call s:test_buffers_list_capital_x_keeps_only_active_buffer()

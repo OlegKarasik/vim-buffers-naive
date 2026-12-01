@@ -66,7 +66,7 @@ function! s:FindFileBuffers() abort
       continue
     endif
 
-    let l:name = bufname(l:info.bufnr)
+    let l:name = l:info.name
     if empty(l:name)
       continue
     endif
@@ -82,6 +82,7 @@ function! s:FindFileBuffers() abort
 
     call add(l:buffers, {
           \ 'bufnr': l:info.bufnr,
+          \ 'lused': l:info.lastused,
           \ 'cwd_path': l:cwd_path,
           \ 'home_path': l:home_path,
           \ 'project_path': l:project_path,
@@ -90,19 +91,21 @@ function! s:FindFileBuffers() abort
           \ })
   endfor
 
+  call sort(l:buffers, {x, y -> x.lused != y.lused
+        \ ? (x.lused > y.lused ? -1 : 1)
+        \ : (x.bufnr > y.bufnr ? -1 : (x.bufnr < y.bufnr ? 1 : 0))})
+
   return l:buffers
 endfunction
 
 function! s:EnrichFileBufferWithRelativePath(item) abort
-  let l:file_path     = a:item.file_path
-  let l:relative_path = l:file_path
-  let l:relative_pcat = ''
-  let l:matched_root  = ''
+  let l:file_path      = a:item.file_path
+  let l:relative_paths = #{ ALL: l:file_path }
 
   let l:shortcuts = [
-        \ a:item.home_path,    'HOME',
         \ a:item.cwd_path,     'PWD',
-        \ a:item.project_path, 'PROJECT'
+        \ a:item.project_path, 'PROJECT',
+        \ a:item.home_path,    'HOME',
         \ ]
 
   let l:i = 0
@@ -110,24 +113,23 @@ function! s:EnrichFileBufferWithRelativePath(item) abort
     let l:root = l:shortcuts[l:i]
     let l:name = l:shortcuts[l:i + 1]
 
-    if !empty(l:root) && stridx(l:file_path, l:root) ==# 0 && strlen(l:root) > strlen(l:matched_root)
-      let l:relative_path = l:file_path[strlen(l:root):]
-      let l:relative_pcat = l:name
-      let l:matched_root = l:root
+    if !empty(l:root) && stridx(l:file_path, l:root) ==# 0
+      let l:relative_paths[l:name] = l:file_path[strlen(l:root):]
     endif
 
     let l:i += 2
   endwhile
 
-  let a:item.relative_path = l:relative_path
-  let a:item.relative_pcat = l:relative_pcat
+  let a:item.relative_paths = l:relative_paths
   return a:item
 endfunction
 
-function! s:EnrichFileBufferWithActiveFlag(item, source_winid) abort
-  let l:active_bufnr = winbufnr(a:source_winid)
-
-  let a:item.is_active = a:item.bufnr ==# l:active_bufnr ? v:true : v:false
+function! s:EnrichFileBufferWithActiveFlag(item) abort
+  if !empty(win_findbuf(a:item.bufnr))
+    let a:item.is_active = v:true
+  else
+    let a:item.is_active = v:false
+  endif
   return a:item
 endfunction
 
@@ -136,80 +138,34 @@ function! s:EnrichFileBufferWithModifiedFlag(item) abort
   return a:item
 endfunction
 
-function! vim_buffers_naive#buffers#GetFileBuffers(previous_state, source_winid) abort
+function! vim_buffers_naive#buffers#GetFileBuffers() abort
   let l:buffers = s:FindFileBuffers()
 
-  let l:active = v:null
-
-  let l:output = []
-
-  let l:mapping = {}
-  let l:previous_buffers = get(a:previous_state, 'ALL', [])
-  let l:previous_mapping = {}
-  for i in range(0, len(l:previous_buffers) - 1)
-    let l:previous_mapping[l:previous_buffers[i].item.file_path] = l:previous_buffers[i]
-  endfor
   for i in range(0, len(l:buffers) - 1)
-    let l:buffers[i] = s:EnrichFileBufferWithActiveFlag(l:buffers[i], a:source_winid)
+    let l:buffers[i] = s:EnrichFileBufferWithActiveFlag(l:buffers[i])
     let l:buffers[i] = s:EnrichFileBufferWithModifiedFlag(l:buffers[i])
     let l:buffers[i] = s:EnrichFileBufferWithRelativePath(l:buffers[i])
-    if  l:buffers[i].is_active is v:true
-      let l:active = l:buffers[i]
-    endif
-    let l:mapping[l:buffers[i].file_path] = l:buffers[i]
   endfor
 
-  for i in range(0, len(l:previous_buffers) - 1)
-    let l:val = get(l:mapping, l:previous_buffers[i].item.file_path, v:null)
-    if l:val isnot v:null
-      if l:active is v:null || l:previous_buffers[i].item.file_path !=# l:active.file_path
-        call add(l:output, l:val)
-      endif
-    endif
-  endfor
+  let l:idx_format  = '%0' . len(string(len(l:buffers))) . 'd'
+
+  let l:output = {}
   for i in range(0, len(l:buffers) - 1)
-    let l:val = get(l:previous_mapping, l:buffers[i].file_path, v:null)
-    if l:val is v:null
-      if l:active is v:null || l:buffers[i].file_path !=# l:active.file_path
-        call insert(l:output, l:buffers[i], 0)
-      endif
-    endif
-  endfor
-  if l:active isnot v:null
-    call insert(l:output, l:active, 0)
-  endif
+    let l:relative_paths = l:buffers[i].relative_paths
 
-  let l:pcat_idx_fmt  = '%0' . len(string(len(l:output))) . 'd'
-  let l:pcat_path_fmt = '$%s' . s:separator . '%s'
-
-  let l:pcat_output   = { 'ALL': [] }
-  for i in range(0, len(l:output) - 1)
-    let l:relative_pcat = l:output[i].relative_pcat
-    let l:relative_path = l:output[i].relative_path
-
-    if l:relative_pcat !=# ''
-      if !has_key(l:pcat_output, l:relative_pcat)
-        let l:pcat_output[l:relative_pcat] = []
+    for [key, path] in items(l:relative_paths)
+      if !has_key(l:output, key)
+        let l:output[key] = []
       endif
       call add(
-            \ l:pcat_output[l:relative_pcat],
+            \ l:output[key],
             \ #{
-            \     idx: printf(l:pcat_idx_fmt, len(l:pcat_output[l:relative_pcat]) + 1),
-            \     path: l:relative_path,
-            \     item: l:output[i]
+            \     idx: printf(l:idx_format, len(l:output[key]) + 1),
+            \     path: path,
+            \     item: l:buffers[i]
             \  })
-    else
-      let l:relative_path = l:relative_path[1:]
-    endif
-
-    call add(
-          \ l:pcat_output['ALL'], 
-          \ #{
-          \     idx:  printf(l:pcat_idx_fmt, i + 1), 
-          \     path: printf(l:pcat_path_fmt, l:relative_pcat, l:relative_path), 
-          \     item: l:output[i]
-          \  })
+    endfor
   endfor
 
-  return l:pcat_output
+  return l:output
 endfunction

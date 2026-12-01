@@ -25,8 +25,6 @@ let s:constant_key_tabs = {
       \ 'T': -1,
       \ }
 
-let s:previous_buffers = {}
-
 function! s:ResetState() abort
   let s:popup_id = -1
   let s:source_winid = -1
@@ -43,10 +41,8 @@ endfunction
 
 " Reloads buffers and builds rows of every tab padded to the popup width.
 function! s:BuildLines() abort
-  let s:all_buffers = vim_buffers_naive#buffers#GetFileBuffers(s:previous_buffers, s:source_winid)
+  let s:all_buffers = vim_buffers_naive#buffers#GetFileBuffers()
   let s:all_lines = {}
-
-  let s:previous_buffers = s:all_buffers
 
   for l:tab in s:constant_tabs
     let l:entries = get(s:all_buffers, l:tab, [])
@@ -250,17 +246,22 @@ function! s:OpenPopup() abort
         \ }))
 
   call win_execute(s:popup_id, 'setlocal winhighlight=Normal:Pmenu,CursorLine:PmenuSel')
-  call win_execute(s:popup_id, "call matchadd('String', '\\v\\$(PROJECT|PWD|HOME)')")
 
   call s:BuildLines()
 
-  " Open on the tab of the active file (always first on ALL); unlabeled opens ALL.
-  if !empty(s:all_buffers.ALL)
-    let l:pcat = s:all_buffers.ALL[0].item.relative_pcat
-    if !empty(l:pcat)
-      let s:tab_idx = index(s:constant_tabs, l:pcat)
+  " Open on the first tab containing the source window buffer; otherwise ALL.
+  let l:source_bufnr = winbufnr(s:source_winid)
+  for l:entry in get(s:all_buffers, 'ALL', [])
+    if l:entry.item.bufnr ==# l:source_bufnr
+      for l:tab_idx in range(len(s:constant_tabs))
+        if has_key(l:entry.item.relative_paths, s:constant_tabs[l:tab_idx])
+          let s:tab_idx = l:tab_idx
+          break
+        endif
+      endfor
+      break
     endif
-  endif
+  endfor
 
   call s:RenderPopup()
 endfunction
