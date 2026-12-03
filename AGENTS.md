@@ -1,11 +1,11 @@
-Rules written in this AGENTS.md must be adhered undoubtly.
+Rules written in this AGENTS.md must be adhered undoubtedly.
 
 # DO NOT
 
 1. DO NOT perform any operation outside of the repository root (identified by
    .git)
 2. DO NOT propose to commit changes after finishing the changes.
-3. DO NOT pray to Emperor because it is heresy.
+3. DO NOT introduce comments to code and functions.
 
 # DO
 

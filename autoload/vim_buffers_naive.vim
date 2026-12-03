@@ -40,8 +40,6 @@ function! s:ResetState() abort
   let s:popup_height = 1
 endfunction
 
-" Reloads buffers, sizes the popup to fit the largest tab and builds rows of
-" every tab padded to the popup width.
 function! s:BuildLines() abort
   let s:all_buffers = vim_buffers_naive#buffers#GetFileBuffers()
   let s:all_lines = {}
@@ -71,10 +69,6 @@ function! s:BuildLines() abort
   endfor
 endfunction
 
-" Fits the row to the popup width preserving the file name: directories are
-" replaced with '...' from the deepest one up (/a/b/c/f -> /a/b/.../f ->
-" /a/.../f -> /.../f -> .../f); if the row still does not fit, it is truncated
-" at the end. Pads the row to the popup width.
 function! s:FitLine(prefix, path) abort
   let l:line = a:prefix . a:path
   if strdisplaywidth(l:line) > s:popup_width
@@ -231,7 +225,6 @@ function! s:RenderPopup() abort
     return
   endif
 
-  " Scroll so the selected row is visible.
   let l:top = min([s:top_idx, s:selected_idx])
   let l:top = max([l:top, s:selected_idx - s:popup_height + 1])
   let s:top_idx = max([0, l:top])
@@ -274,7 +267,6 @@ function! s:OpenPopup() abort
 
   call s:BuildLines()
 
-  " Open on the first tab containing the source window buffer; otherwise ALL.
   let l:source_bufnr = winbufnr(s:source_winid)
   for l:entry in get(s:all_buffers, 'ALL', [])
     if l:entry.item.bufnr ==# l:source_bufnr
@@ -305,5 +297,4 @@ function! s:register_plug_mapping(lhs, rhs) abort
   endif
 endfunction
 
-" Initial state reset, so we start clean when plugin loads 
 call s:ResetState()

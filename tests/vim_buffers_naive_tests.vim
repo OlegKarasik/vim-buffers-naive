@@ -190,7 +190,6 @@ function! s:test_get_file_buffers_orders_by_last_used() abort
           \ s:get_buffer_paths(s:get_all_items(vim_buffers_naive#buffers#GetFileBuffers())),
           \ 'Expected newer buffer first on equal last use, never used buffer last.')
 
-    " lastused has 1-second resolution.
     sleep 1100m
     execute 'buffer ' . bufnr(l:file_alpha)
 
@@ -510,7 +509,6 @@ function! s:test_buffers_list_tabs_filter_by_category() abort
 
   try
     call s:reset_ui_state()
-    " The fixture is its own project so the enclosing repository is not used.
     call mkdir(l:fixture_dir . '/.git', 'p')
     call mkdir(l:project_dir . '/.git', 'p')
     call mkdir(l:cwd_dir, 'p')
@@ -626,7 +624,6 @@ function! s:test_buffers_list_popup_size_fits_content() abort
     execute 'edit ' . fnameescape(l:short_file)
     execute 'badd ' . fnameescape(l:fixture_dir . '/b.txt')
     call writefile(['b'], l:fixture_dir . '/b.txt')
-    " The ALL tab row (full path) is the widest of all tabs.
     let l:width = min([100, strdisplaywidth('1  * ' . s:normalize_path(l:short_file))])
     let l:popup_id = s:assert_popup_size(l:width, 2, 'Expected size to fit the widest and longest tab.')
     let l:PopupFilter = s:autoload_script_local_function('OnPopupKeyPress')
