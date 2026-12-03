@@ -10,9 +10,11 @@ let s:constant_titles = [
 let s:constant_all_tab_idx = index(s:constant_tabs, 'ALL')
 let s:constant_empty_text = 'No buffers'
 let s:constant_title_width = max(map(copy(s:constant_titles), 'strdisplaywidth(v:val)'))
-let s:constant_popup_max_width = 150
+let s:constant_popup_max_width = 100
 let s:constant_popup_max_height = 10
 let s:constant_popup_width_margin = 20
+let s:constant_path_separator = exists('+shellslash') && !&shellslash ? '\' : '/'
+let s:constant_ellipsis = '...'
 
 let s:constant_key_cursor = {
       \ 'j': 1,
@@ -44,41 +46,54 @@ function! s:BuildLines() abort
   let s:all_buffers = vim_buffers_naive#buffers#GetFileBuffers()
   let s:all_lines = {}
 
+  let l:all_rows = {}
   for l:tab in s:constant_tabs
     let l:entries = get(s:all_buffers, l:tab, [])
-    let s:all_lines[l:tab] = empty(l:entries) ? [s:constant_empty_text] : map(copy(l:entries),
-          \ {_, e -> printf('%s %s%s %s', e.idx,
+    let l:all_rows[l:tab] = empty(l:entries) ? [[s:constant_empty_text, '']] : map(copy(l:entries),
+          \ {_, e -> [printf('%s %s%s ', e.idx,
           \     e.item.is_modified ? '+' : ' ',
-          \     e.item.is_active ? '*' : ' ',
-          \     e.path)})
+          \     e.item.is_active ? '*' : ' '), e.path]})
   endfor
 
   let l:max_width = max([1, min([s:constant_popup_max_width, &columns - s:constant_popup_width_margin])])
   let l:min_width = min([s:constant_title_width, l:max_width])
   let l:content_width = 0
   let l:content_height = 0
-  for l:lines in values(s:all_lines)
-    let l:content_width = max([l:content_width] + map(copy(l:lines), 'strdisplaywidth(v:val)'))
-    let l:content_height = max([l:content_height, len(l:lines)])
+  for l:rows in values(l:all_rows)
+    let l:content_width = max([l:content_width] + map(copy(l:rows), 'strdisplaywidth(v:val[0] . v:val[1])'))
+    let l:content_height = max([l:content_height, len(l:rows)])
   endfor
   let s:popup_width = max([l:min_width, min([l:max_width, l:content_width])])
   let s:popup_height = min([s:constant_popup_max_height, l:content_height])
 
-  for l:lines in values(s:all_lines)
-    call map(l:lines, {_, v -> s:FitLine(v)})
+  for [l:tab, l:rows] in items(l:all_rows)
+    let s:all_lines[l:tab] = map(l:rows, {_, r -> s:FitLine(r[0], r[1])})
   endfor
 endfunction
 
-" Truncates (by display width) or pads the line to the popup width.
-function! s:FitLine(line) abort
-  let l:line = a:line
+" Fits the row to the popup width preserving the file name: directories are
+" replaced with '...' from the deepest one up (/a/b/c/f -> /a/b/.../f ->
+" /a/.../f -> /.../f -> .../f); if the row still does not fit, it is truncated
+" at the end. Pads the row to the popup width.
+function! s:FitLine(prefix, path) abort
+  let l:line = a:prefix . a:path
   if strdisplaywidth(l:line) > s:popup_width
-    let l:keep = max([0, s:popup_width - 3])
-    let l:line = strcharpart(l:line, 0, l:keep)
-    while strdisplaywidth(l:line) > l:keep
+    let l:segments = split(a:path, '\V' . escape(s:constant_path_separator, '\'), 1)
+    let l:name = remove(l:segments, -1)
+    let l:keep = len(l:segments) - 1
+    while l:keep >= 0 && strdisplaywidth(l:line) > s:popup_width
+      let l:kept = l:keep > 0 ? l:segments[: l:keep - 1] : []
+      let l:line = a:prefix . join(l:kept + [s:constant_ellipsis, l:name], s:constant_path_separator)
+      let l:keep -= 1
+    endwhile
+  endif
+  if strdisplaywidth(l:line) > s:popup_width
+    let l:width = max([0, s:popup_width - strdisplaywidth(s:constant_ellipsis)])
+    let l:line = strcharpart(l:line, 0, l:width)
+    while strdisplaywidth(l:line) > l:width
       let l:line = strcharpart(l:line, 0, strchars(l:line) - 1)
     endwhile
-    let l:line .= '...'
+    let l:line .= s:constant_ellipsis
   endif
   return l:line . repeat(' ', max([0, s:popup_width - strdisplaywidth(l:line)]))
 endfunction

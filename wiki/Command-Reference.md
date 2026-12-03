@@ -7,7 +7,7 @@ The popup is list-and-select only: no interactive search/filter mode.
 
 ### Row format
 
-Rows are rendered as `<number> <flags> <file-name>`. `<flags>` is two fixed columns: `+` (first) marks a modified buffer and `*` (second) marks an active buffer (one displayed in any window), so a modified active buffer shows `+*`. Rows wider than the popup are truncated at the end. Numbers are zero-padded to the width of the total file buffer count.
+Rows are rendered as `<number> <flags> <file-name>`. `<flags>` is two fixed columns: `+` (first) marks a modified buffer and `*` (second) marks an active buffer (one displayed in any window), so a modified active buffer shows `+*`. Rows wider than the popup are shortened preserving the file name: directories are replaced with `...` starting from the deepest one (`/a/b/c/file.cs` -> `/a/b/.../file.cs` -> `/a/.../file.cs` -> `/.../file.cs` -> `.../file.cs`); if the row still does not fit, it is truncated at the end. Numbers are zero-padded to the width of the total file buffer count.
 
 ### Row order
 
@@ -17,7 +17,7 @@ Rows are ordered by last use, most recently used first. Buffers with equal last-
 
 The popup size fits the largest tab, so switching tabs does not resize it. The size is recomputed when the popup opens and after `x` / `X`.
 
-- Width: the widest row of all tabs, at least the title width and at most `150` columns or the screen width minus `20`, whichever is smaller (the screen limit also wins over the title width).
+- Width: the widest row of all tabs, at least the title width and at most `100` columns or the screen width minus `20`, whichever is smaller (the screen limit also wins over the title width).
 - Height: the row count of the longest tab, at most `10` rows; longer lists scroll.
 
 ### Tabs

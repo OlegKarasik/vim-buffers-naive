@@ -627,7 +627,7 @@ function! s:test_buffers_list_popup_size_fits_content() abort
     execute 'badd ' . fnameescape(l:fixture_dir . '/b.txt')
     call writefile(['b'], l:fixture_dir . '/b.txt')
     " The ALL tab row (full path) is the widest of all tabs.
-    let l:width = strdisplaywidth('1  * ' . s:normalize_path(l:short_file))
+    let l:width = min([100, strdisplaywidth('1  * ' . s:normalize_path(l:short_file))])
     let l:popup_id = s:assert_popup_size(l:width, 2, 'Expected size to fit the widest and longest tab.')
     let l:PopupFilter = s:autoload_script_local_function('OnPopupKeyPress')
     call call(l:PopupFilter, [l:popup_id, 't'])
@@ -640,7 +640,7 @@ function! s:test_buffers_list_popup_size_fits_content() abort
 
     call writefile(['l'], l:long_file)
     execute 'edit ' . fnameescape(l:long_file)
-    let l:popup_id = s:assert_popup_size(150, 2, 'Expected maximum width of 150.')
+    let l:popup_id = s:assert_popup_size(100, 2, 'Expected maximum width of 100.')
     call call(l:PopupFilter, [l:popup_id, 'T'])
     call assert_match('\.\.\.$', s:get_popup_lines(l:popup_id)[0], 'Expected long row to be truncated.')
     call popup_close(l:popup_id)
@@ -648,6 +648,44 @@ function! s:test_buffers_list_popup_size_fits_content() abort
     call popup_close(s:assert_popup_size(80, 2, 'Expected width capped by screen width minus 20.'))
   finally
     let &columns = l:original_columns
+    call s:close_all_popups()
+    call s:wipe_file_buffers()
+    call s:cleanup_directory(l:fixture_dir)
+  endtry
+endfunction
+
+function! s:test_buffers_list_truncates_directories_preserving_file_name() abort
+  let l:fixture_dir = s:create_fixture_directory('popup-truncate')
+  let l:dir_a = repeat('a', 20)
+  let l:dir_b = repeat('b', 40)
+  let l:dir_c = repeat('c', 40)
+  let l:dir_d = repeat('d', 80)
+  let l:deep_file = l:fixture_dir . '/' . l:dir_a . '/' . l:dir_b . '/' . l:dir_c . '/f.txt'
+  let l:wide_file = l:fixture_dir . '/' . l:dir_a . '/' . l:dir_d . '/g.txt'
+  let l:original_cwd = getcwd()
+  let l:original_columns = &columns
+
+  try
+    call s:reset_ui_state()
+    let &columns = 200
+    for l:file in [l:deep_file, l:wide_file]
+      call mkdir(fnamemodify(l:file, ':h'), 'p')
+      call writefile(['x'], l:file)
+    endfor
+    execute 'cd ' . fnameescape(l:fixture_dir)
+    execute 'edit ' . fnameescape(l:deep_file)
+    execute 'badd ' . fnameescape(l:wide_file)
+
+    let l:popup_id = s:open_buffers_list_popup()
+    let l:lines = s:get_popup_lines(l:popup_id)
+    call assert_equal(100, popup_getoptions(l:popup_id).minwidth, 'Expected maximum width of 100.')
+    call assert_equal([
+          \ '1  * ' . l:dir_a . '/' . l:dir_b . '/.../f.txt',
+          \ '2    ' . l:dir_a . '/.../g.txt',
+          \ ], l:lines, 'Expected deepest directories replaced with ... and file names preserved.')
+  finally
+    let &columns = l:original_columns
+    execute 'cd ' . fnameescape(l:original_cwd)
     call s:close_all_popups()
     call s:wipe_file_buffers()
     call s:cleanup_directory(l:fixture_dir)
@@ -674,5 +712,6 @@ function! VimBuffersNaiveTestRunAll() abort
   call s:test_buffers_list_tabs_filter_by_category()
   call s:test_get_file_buffers_sets_display_path_per_tab()
   call s:test_buffers_list_popup_size_fits_content()
+  call s:test_buffers_list_truncates_directories_preserving_file_name()
   call s:cleanup_directory(s:repo_root . '/tests/tmp')
 endfunction
