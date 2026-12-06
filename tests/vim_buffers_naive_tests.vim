@@ -465,6 +465,31 @@ function! s:test_buffers_list_navigation_wraps_and_scrolls() abort
     let l:lines = s:get_popup_lines(l:popup_id)
     call assert_match('^01  \* ', l:lines[0], 'Expected PageDown to be ignored.')
     call assert_equal(1, line('.', l:popup_id))
+
+    call call(l:PopupFilter, [l:popup_id, 'u'])
+    call assert_match('^01  \* ', s:get_popup_lines(l:popup_id)[0], 'Expected u on first row to stay.')
+    call assert_equal(1, line('.', l:popup_id))
+
+    call call(l:PopupFilter, [l:popup_id, 'd'])
+    call assert_equal(6, line('.', l:popup_id), 'Expected d to move down half page.')
+
+    call call(l:PopupFilter, [l:popup_id, 'd'])
+    call call(l:PopupFilter, [l:popup_id, 'd'])
+    call call(l:PopupFilter, [l:popup_id, 'd'])
+    let l:lines = s:get_popup_lines(l:popup_id)
+    call assert_match('^18 ', l:lines[-1], 'Expected d to stop at last row.')
+    call assert_equal(10, line('.', l:popup_id))
+
+    call call(l:PopupFilter, [l:popup_id, 'u'])
+    call assert_equal(5, line('.', l:popup_id), 'Expected u to move up half page.')
+
+    call call(l:PopupFilter, [l:popup_id, 'g'])
+    call assert_match('^01  \* ', s:get_popup_lines(l:popup_id)[0], 'Expected g to go to first row.')
+    call assert_equal(1, line('.', l:popup_id))
+
+    call call(l:PopupFilter, [l:popup_id, 'G'])
+    call assert_match('^18 ', s:get_popup_lines(l:popup_id)[-1], 'Expected G to go to last row.')
+    call assert_equal(10, line('.', l:popup_id))
   finally
     call s:close_all_popups()
     call s:wipe_file_buffers()

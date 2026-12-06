@@ -38,6 +38,8 @@ All action keys operate on the active tab only.
 ### Popup keys
 
 - `j` / `Down`, `k` / `Up` - move selection (cyclic).
+- `u` / `d` - move selection up / down by half a page (stops at first / last row).
+- `g` / `G` - move selection to the first / last row.
 - `t` / `T` - switch to the next / previous tab (cyclic); selection resets to the first row.
 - `Enter` - open the selected buffer.
 - `x` - close (`:bdelete`) the highlighted buffer and refresh the list; the popup stays open. Buffers with unsaved changes are not closed and a warning is shown.

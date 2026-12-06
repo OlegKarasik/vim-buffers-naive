@@ -23,6 +23,13 @@ let s:constant_key_cursor = {
       \ "\<Up>": -1,
       \ }
 
+let s:constant_key_jump = {
+      \ 'u': 'half_up',
+      \ 'd': 'half_down',
+      \ 'g': 'first',
+      \ 'G': 'last',
+      \ }
+
 let s:constant_key_tabs = {
       \ 't': 1,
       \ 'T': -1,
@@ -133,6 +140,30 @@ function! s:ActionMoveActiveSelection(delta) abort
   endif
 endfunction
 
+function! s:ActionJumpActiveSelection(jump) abort
+  let l:count = len(s:GetActiveBuffers())
+  if l:count == 0
+    return
+  endif
+
+  let l:half = max([1, s:popup_height / 2])
+  if a:jump ==# 'half_up'
+    let l:index = s:selected_idx - l:half
+  elseif a:jump ==# 'half_down'
+    let l:index = s:selected_idx + l:half
+  elseif a:jump ==# 'first'
+    let l:index = 0
+  else
+    let l:index = l:count - 1
+  endif
+  let l:index = max([0, min([l:index, l:count - 1])])
+
+  if l:index !=# s:selected_idx
+    let s:selected_idx = l:index
+    call s:RenderPopup()
+  endif
+endfunction
+
 function! s:ActionOpenSelectedBuffer() abort
   let l:buffers = s:GetActiveBuffers()
   if empty(l:buffers)
@@ -215,6 +246,8 @@ function! s:OnPopupKeyPress(id, key) abort
     call s:ActionMoveActiveTab(s:constant_key_tabs[a:key])
   elseif has_key(s:constant_key_cursor, a:key)
     call s:ActionMoveActiveSelection(s:constant_key_cursor[a:key])
+  elseif has_key(s:constant_key_jump, a:key)
+    call s:ActionJumpActiveSelection(s:constant_key_jump[a:key])
   endif
 
   return 1
